@@ -1,23 +1,10 @@
 import {
-  McpUseProvider,
   useFiles,
-  useWidget,
-  type WidgetMetadata,
+  useSendFollowUp,
+  useToolContext,
 } from "mcp-use/react";
 import React, { useCallback, useRef, useState } from "react";
 import "../styles.css";
-import { propSchema, type AssetUploaderProps } from "./types";
-
-export const widgetMetadata: WidgetMetadata = {
-  description: "Upload images and files for use in slide decks",
-  props: propSchema,
-  exposeAsTool: false,
-  metadata: {
-    prefersBorder: true,
-    invoking: "Opening uploader...",
-    invoked: "Uploader ready",
-  },
-};
 
 type UploadedAsset = {
   id: string;
@@ -27,8 +14,8 @@ type UploadedAsset = {
 };
 
 const AssetUploader: React.FC = () => {
-  const { props, isPending, mcp_url, sendFollowUpMessage } =
-    useWidget<AssetUploaderProps>();
+  const view = useToolContext<"upload-asset">();
+  const sendFollowUp = useSendFollowUp();
   const { upload, isSupported } = useFiles();
 
   const [uploads, setUploads] = useState<UploadedAsset[]>([]);
@@ -38,9 +25,11 @@ const AssetUploader: React.FC = () => {
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const assets = view.status === "ready" ? view.toolOutput.assets : [];
+  const assetApiOrigin = typeof view.meta?.assetApiOrigin === "string" ? view.meta.assetApiOrigin : window.location.origin;
   const allAssets: UploadedAsset[] = [
-    ...(props?.assets ?? []),
-    ...uploads.filter((u) => !props?.assets?.some((a) => a.id === u.id)),
+    ...assets,
+    ...uploads.filter((u) => !assets.some((a) => a.id === u.id)),
   ];
 
   const uploadFile = useCallback(
@@ -59,8 +48,7 @@ const AssetUploader: React.FC = () => {
           reader.readAsDataURL(file);
         });
 
-        const serverUrl = mcp_url || "";
-        const res = await fetch(`${serverUrl}/api/assets`, {
+        const res = await fetch(`${assetApiOrigin}/api/assets`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -91,7 +79,7 @@ const AssetUploader: React.FC = () => {
         setIsUploading(false);
       }
     },
-    [mcp_url, isSupported, upload]
+    [assetApiOrigin, isSupported, upload]
   );
 
   const handleFileChange = useCallback(
@@ -119,10 +107,9 @@ const AssetUploader: React.FC = () => {
     setTimeout(() => setCopiedId(null), 2000);
   }, []);
 
-  if (isPending) {
+  if (view.status === "pending") {
     return (
-      <McpUseProvider autoSize>
-        <div className="p-6 space-y-4">
+      <div className="p-6 space-y-4">
           <div className="flex items-center gap-3">
             <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
             <span className="text-sm text-gray-500 dark:text-gray-400">
@@ -130,14 +117,12 @@ const AssetUploader: React.FC = () => {
             </span>
           </div>
           <div className="rounded-xl bg-gray-100 dark:bg-gray-800 animate-pulse h-32" />
-        </div>
-      </McpUseProvider>
+      </div>
     );
   }
 
   return (
-    <McpUseProvider autoSize>
-      <div className="flex flex-col gap-3 p-4">
+    <div className="flex flex-col gap-3 p-4">
         <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">
           Asset Uploader
         </h3>
@@ -235,9 +220,9 @@ const AssetUploader: React.FC = () => {
                   </button>
                   <button
                     onClick={() =>
-                      sendFollowUpMessage(
+                      void sendFollowUp({ prompt:
                         `Add this image to the next slide: ${asset.url}`
-                      )
+                      })
                     }
                     className="px-2 py-1 text-xs font-medium rounded-md bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors"
                   >
@@ -254,8 +239,7 @@ const AssetUploader: React.FC = () => {
             No assets uploaded yet
           </p>
         )}
-      </div>
-    </McpUseProvider>
+    </div>
   );
 };
 

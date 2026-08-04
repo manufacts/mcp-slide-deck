@@ -8,11 +8,11 @@ export const slideSchema = z.object({
   imageUrl: z.string().optional().describe("URL of an image to display on the slide"),
 });
 
-export const propSchema = z.object({
+export const deckSchema = z.object({
   deckTitle: z.string().optional().describe("Deck title"),
   slides: z.array(slideSchema).describe("Array of slides"),
   theme: z.enum(["light", "dark", "gradient"]).optional().describe("Presentation theme"),
 });
 
-export type SlideViewerProps = z.infer<typeof propSchema>;
+export type SlideViewerProps = z.infer<typeof deckSchema>;
 export type Slide = z.infer<typeof slideSchema>;
