@@ -1,25 +1,15 @@
 import {
-  McpUseProvider,
   ModelContext,
   useCallTool,
-  useWidget,
-  type WidgetMetadata,
+  useDisplayMode,
+  useOpenExternal,
+  useSendFollowUp,
+  useToolContext,
+  useViewState,
 } from "mcp-use/react";
 import React, { useCallback, useEffect, useState } from "react";
 import "../styles.css";
-import { propSchema, type Slide, type SlideViewerProps } from "./types";
-
-export const widgetMetadata: WidgetMetadata = {
-  description:
-    "Presentation slide viewer with navigation and fullscreen mode",
-  props: propSchema,
-  exposeAsTool: false,
-  metadata: {
-    prefersBorder: true,
-    invoking: "Building slides...",
-    invoked: "Presentation ready",
-  },
-};
+import { type Slide } from "../slide-viewer/types";
 
 const SlideContent: React.FC<{
   slide: Slide;
@@ -58,19 +48,11 @@ const SlideContent: React.FC<{
 };
 
 const SlideViewer: React.FC = () => {
-  const {
-    props,
-    isPending,
-    isStreaming,
-    partialToolInput,
-    displayMode,
-    requestDisplayMode,
-    sendFollowUpMessage,
-    openExternal,
-    state,
-    setState,
-    theme,
-  } = useWidget<SlideViewerProps>();
+  const view = useToolContext<"edit-slide">();
+  const { displayMode, requestDisplayMode } = useDisplayMode();
+  const openExternal = useOpenExternal();
+  const sendFollowUp = useSendFollowUp();
+  const [state, setState] = useViewState({ slideIndex: 0 });
 
   const {
     callTool: exportDeck,
@@ -80,18 +62,10 @@ const SlideViewer: React.FC = () => {
 
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  const slides: Slide[] =
-    props?.slides ??
-    (isStreaming
-      ? ((partialToolInput as Partial<SlideViewerProps>)?.slides ?? [])
-      : []);
-  const deckTitle =
-    props?.deckTitle ??
-    (partialToolInput as Partial<SlideViewerProps>)?.deckTitle;
-  const deckTheme =
-    props?.theme ??
-    (partialToolInput as Partial<SlideViewerProps>)?.theme ??
-    "light";
+  const isPending = view.status === "pending";
+  const slides: Slide[] = view.status === "ready" ? view.toolOutput.slides : [];
+  const deckTitle = view.status === "ready" ? view.toolOutput.title : undefined;
+  const deckTheme = view.status === "ready" ? view.toolOutput.theme ?? "light" : "light";
 
   useEffect(() => {
     if (state?.slideIndex != null) {
@@ -135,7 +109,7 @@ const SlideViewer: React.FC = () => {
         e.preventDefault();
         goPrev();
       } else if (e.key === "Escape") {
-        requestDisplayMode("inline");
+        void requestDisplayMode({ mode: "inline" });
       }
     };
     window.addEventListener("keydown", handler);
@@ -161,8 +135,7 @@ const SlideViewer: React.FC = () => {
 
   if (isPending) {
     return (
-      <McpUseProvider autoSize>
-        <div className="p-6 space-y-4 bg-white dark:bg-gray-950">
+      <div className="p-6 space-y-4 bg-white dark:bg-gray-950">
           <div className="flex items-center gap-3">
             <div className="h-5 w-5 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
             <span className="text-sm text-gray-500 dark:text-gray-400">
@@ -178,25 +151,15 @@ const SlideViewer: React.FC = () => {
               />
             ))}
           </div>
-        </div>
-      </McpUseProvider>
+      </div>
     );
   }
 
   if (slides.length === 0) {
     return (
-      <McpUseProvider autoSize>
-        <div className="p-6 text-center text-gray-400 dark:text-gray-500">
-          {isStreaming ? (
-            <div className="flex items-center justify-center gap-2">
-              <div className="h-4 w-4 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin" />
-              <span>Receiving slides...</span>
-            </div>
-          ) : (
-            "No slides to display"
-          )}
-        </div>
-      </McpUseProvider>
+      <div className="p-6 text-center text-gray-400 dark:text-gray-500">
+        {isPending ? "Receiving slides..." : "No slides to display"}
+      </div>
     );
   }
 
@@ -204,7 +167,7 @@ const SlideViewer: React.FC = () => {
 
   if (isFullscreen) {
     return (
-      <McpUseProvider autoSize>
+      <>
         <ModelContext
           content={`Viewing slide ${currentIndex + 1} of ${slides.length}: ${currentSlide?.title}`}
         />
@@ -236,7 +199,7 @@ const SlideViewer: React.FC = () => {
                 {currentIndex + 1} / {slides.length}
               </span>
               <button
-                onClick={() => requestDisplayMode("inline")}
+                onClick={() => void requestDisplayMode({ mode: "inline" })}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${navBtnClasses}`}
               >
                 Exit Fullscreen
@@ -252,12 +215,12 @@ const SlideViewer: React.FC = () => {
             </button>
           </div>
         </div>
-      </McpUseProvider>
+      </>
     );
   }
 
   return (
-    <McpUseProvider autoSize>
+    <>
       <ModelContext
         content={`Viewing slide ${currentIndex + 1} of ${slides.length}: ${currentSlide?.title}`}
       />
@@ -270,7 +233,7 @@ const SlideViewer: React.FC = () => {
                 {deckTitle}
               </h3>
             )}
-            {isStreaming && (
+            {isPending && (
               <span className="inline-flex items-center gap-1.5 text-xs text-indigo-500">
                 <span className="h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
                 Streaming...
@@ -280,9 +243,9 @@ const SlideViewer: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={() =>
-                sendFollowUpMessage(
+                void sendFollowUp({ prompt:
                   `Refine slide ${currentIndex + 1} ("${currentSlide?.title}") of this presentation. Make it more impactful and visually engaging.`
-                )
+                })
               }
               className="px-3 py-1.5 text-xs font-medium rounded-lg bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 transition-colors"
             >
@@ -290,7 +253,7 @@ const SlideViewer: React.FC = () => {
             </button>
             <button
               onClick={() =>
-                sendFollowUpMessage("Upload an image asset for the slides")
+                void sendFollowUp({ prompt: "Upload an image asset for the slides" })
               }
               className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
             >
@@ -303,7 +266,7 @@ const SlideViewer: React.FC = () => {
                   const raw =
                     item && "text" in item ? (item.text ?? "") : "";
                   const urlMatch = raw.match(/https?:\/\/\S+/);
-                  if (urlMatch) openExternal(urlMatch[0]);
+                  if (urlMatch) void openExternal({ url: urlMatch[0] });
                 }}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg bg-green-50 dark:bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-500/20 transition-colors"
               >
@@ -311,7 +274,7 @@ const SlideViewer: React.FC = () => {
               </button>
             ) : (
               <button
-                onClick={() => exportDeck()}
+                onClick={() => exportDeck({})}
                 disabled={isExporting}
                 className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
               >
@@ -319,7 +282,7 @@ const SlideViewer: React.FC = () => {
               </button>
             )}
             <button
-              onClick={() => requestDisplayMode("fullscreen")}
+              onClick={() => void requestDisplayMode({ mode: "fullscreen" })}
               className="px-3 py-1.5 text-xs font-medium rounded-lg border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
             >
               Present ⛶
@@ -389,7 +352,7 @@ const SlideViewer: React.FC = () => {
           </div>
         )}
       </div>
-    </McpUseProvider>
+    </>
   );
 };
 

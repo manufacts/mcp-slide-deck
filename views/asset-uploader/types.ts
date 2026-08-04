@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const propSchema = z.object({
+export const assetListSchema = z.object({
   assets: z.array(z.object({
     id: z.string(),
     name: z.string(),
@@ -9,4 +9,4 @@ export const propSchema = z.object({
   })).describe("List of uploaded assets"),
 });
 
-export type AssetUploaderProps = z.infer<typeof propSchema>;
+export type AssetUploaderProps = z.infer<typeof assetListSchema>;
